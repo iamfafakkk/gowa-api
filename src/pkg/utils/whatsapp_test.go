@@ -9,6 +9,26 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+func TestNormalizePhone(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "indonesian local strips 0 and prepends 62", in: "08745612345", want: "628745612345"},
+		{name: "plus 62 drops the plus", in: "+628745612345", want: "628745612345"},
+		{name: "other country preserved", in: "68123456987", want: "68123456987"},
+		{name: "already international preserved", in: "628745612345", want: "628745612345"},
+		{name: "trims surrounding spaces", in: " 08745612345 ", want: "628745612345"},
+	}
+
+	for _, tt := range tests {
+		if got := NormalizePhone(tt.in); got != tt.want {
+			t.Errorf("%s: NormalizePhone(%q) = %q, want %q", tt.name, tt.in, got, tt.want)
+		}
+	}
+}
+
 func TestDetermineMediaExtension(t *testing.T) {
 	tests := []struct {
 		name       string

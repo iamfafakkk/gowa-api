@@ -799,13 +799,25 @@ func GetPlatformName(deviceID int) string {
 	}
 }
 
+// NormalizePhone converts an Indonesian local number (08xxx) to international
+// format (628xxx) and drops any leading '+'. Numbers from other countries, or
+// already-international numbers, are returned as provided.
+func NormalizePhone(phone string) string {
+	phone = strings.TrimSpace(phone)
+	phone = strings.TrimPrefix(phone, "+")
+	if strings.HasPrefix(phone, "0") {
+		phone = "62" + phone[1:]
+	}
+	return phone
+}
+
 // ParseJID parses a string into a JID
 func ParseJID(arg string) (types.JID, error) {
 	if len(arg) > 0 && arg[0] == '+' {
 		arg = arg[1:]
 	}
 	if !strings.ContainsRune(arg, '@') {
-		return types.NewJID(arg, types.DefaultUserServer), nil
+		return types.NewJID(NormalizePhone(arg), types.DefaultUserServer), nil
 	}
 
 	recipient, err := types.ParseJID(arg)
@@ -910,9 +922,7 @@ func IsOnWhatsapp(client *whatsmeow.Client, jid string) bool {
 		}
 
 		// whatsmeow expects international format with + prefix
-		if !strings.HasPrefix(phone, "+") {
-			phone = "+" + phone
-		}
+		phone = "+" + NormalizePhone(phone)
 
 		// Add timeout to prevent indefinite blocking
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

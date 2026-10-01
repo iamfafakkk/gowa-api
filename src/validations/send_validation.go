@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 
 	"github.com/aldinokemal/go-whatsapp-web-multidevice/config"
 	domainSend "github.com/aldinokemal/go-whatsapp-web-multidevice/domains/send"
 	pkgError "github.com/aldinokemal/go-whatsapp-web-multidevice/pkg/error"
+	"github.com/aldinokemal/go-whatsapp-web-multidevice/pkg/utils"
 	"github.com/dustin/go-humanize"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	"github.com/go-ozzo/ozzo-validation/v4/is"
@@ -38,29 +38,6 @@ func validateDuration(dur *int) error {
 	)
 }
 
-// validatePhoneNumber validates that the phone number is in international format (not starting with 0)
-func validatePhoneNumber(phone string) error {
-	phoneNumber := strings.TrimSpace(phone)
-	if phoneNumber == "" {
-		return pkgError.ValidationError("phone number cannot be empty")
-	}
-
-	// Remove + prefix if present for validation
-	if len(phoneNumber) > 0 && phoneNumber[0] == '+' {
-		phoneNumber = phoneNumber[1:]
-	}
-	if phoneNumber == "" {
-		return pkgError.ValidationError("phone number cannot be empty")
-	}
-
-	// Check if phone number starts with 0 (indicating local format)
-	if len(phoneNumber) > 0 && phoneNumber[0] == '0' {
-		return pkgError.ValidationError("phone number must be in international format (should not start with 0). For Indonesian numbers, use 62xxx format instead of 08xxx")
-	}
-
-	return nil
-}
-
 func validateDelaySeconds(delay *int) error {
 	if delay == nil {
 		return nil
@@ -81,9 +58,10 @@ func ValidateSendMessage(ctx context.Context, request domainSend.MessageRequest)
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	// Custom validation for optional Duration
@@ -93,17 +71,6 @@ func ValidateSendMessage(ctx context.Context, request domainSend.MessageRequest)
 
 	if err := validateDelaySeconds(request.DelaySeconds); err != nil {
 		return err
-	}
-
-	// Validate mentions if provided
-	for _, mention := range request.Mentions {
-		// Skip validation for special @everyone keyword
-		if mention == "@everyone" {
-			continue
-		}
-		if err := validatePhoneNumber(mention); err != nil {
-			return pkgError.ValidationError(fmt.Sprintf("mention %s: phone number must be in international format", mention))
-		}
 	}
 
 	return nil
@@ -118,9 +85,10 @@ func ValidateSendImage(ctx context.Context, request domainSend.ImageRequest) err
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	if request.Image == nil && (request.ImageURL == nil || *request.ImageURL == "") {
@@ -167,9 +135,10 @@ func ValidateSendSticker(ctx context.Context, request domainSend.StickerRequest)
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	// Either Sticker or StickerURL must be provided
@@ -222,9 +191,10 @@ func ValidateSendFile(ctx context.Context, request domainSend.FileRequest) error
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	// Either File or FileURL must be provided
@@ -265,9 +235,10 @@ func ValidateSendVideo(ctx context.Context, request domainSend.VideoRequest) err
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	// Ensure at least one of Video or VideoURL is provided
@@ -323,14 +294,15 @@ func ValidateSendContact(ctx context.Context, request domainSend.ContactRequest)
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
-	// Custom validation for contact phone number format
-	if err := validatePhoneNumber(request.ContactPhone); err != nil {
-		return pkgError.ValidationError("contact " + err.Error())
+	// Reject contact numbers that normalize to nothing (e.g. "+").
+	if utils.NormalizePhone(request.ContactPhone) == "" {
+		return pkgError.ValidationError("contact phone number cannot be empty")
 	}
 
 	if err := validateDuration(request.Duration); err != nil {
@@ -351,9 +323,10 @@ func ValidateSendLink(ctx context.Context, request domainSend.LinkRequest) error
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	if err := validateDuration(request.Duration); err != nil {
@@ -374,9 +347,10 @@ func ValidateSendLocation(ctx context.Context, request domainSend.LocationReques
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	if err := validateDuration(request.Duration); err != nil {
@@ -395,9 +369,10 @@ func ValidateSendAudio(ctx context.Context, request domainSend.AudioRequest) err
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	// Ensure at least one of Audio or AudioURL is provided
@@ -482,9 +457,10 @@ func ValidateSendPoll(ctx context.Context, request domainSend.PollRequest) error
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	if err := validateDuration(request.Duration); err != nil {
@@ -525,9 +501,10 @@ func ValidateSendChatPresence(ctx context.Context, request domainSend.ChatPresen
 		return pkgError.ValidationError(err.Error())
 	}
 
-	// Custom validation for phone number format
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	return nil
@@ -543,8 +520,10 @@ func ValidateForwardMessage(ctx context.Context, request domainSend.ForwardReque
 		return pkgError.ValidationError(err.Error())
 	}
 
-	if err := validatePhoneNumber(request.Phone); err != nil {
-		return err
+	// Reject numbers that normalize to nothing (e.g. "+"). The actual
+	// transform is applied at the JID boundary in utils.ParseJID.
+	if utils.NormalizePhone(request.Phone) == "" {
+		return pkgError.ValidationError("phone number cannot be empty")
 	}
 
 	if err := validateDuration(request.Duration); err != nil {
