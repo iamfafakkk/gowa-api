@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/aldinokemal/go-whatsapp-web-multidevice/config"
 	domainChatStorage "github.com/aldinokemal/go-whatsapp-web-multidevice/domains/chatstorage"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"google.golang.org/protobuf/proto"
@@ -26,6 +27,14 @@ func TestNormalizePhone(t *testing.T) {
 		if got := NormalizePhone(tt.in); got != tt.want {
 			t.Errorf("%s: NormalizePhone(%q) = %q, want %q", tt.name, tt.in, got, tt.want)
 		}
+	}
+}
+
+func TestSanitizePhoneNormalizesLocalNumber(t *testing.T) {
+	local := "087123456789"
+	SanitizePhone(&local)
+	if local != "6287123456789"+config.WhatsappTypeUser {
+		t.Fatalf("SanitizePhone(%q) = %q", "087123456789", local)
 	}
 }
 

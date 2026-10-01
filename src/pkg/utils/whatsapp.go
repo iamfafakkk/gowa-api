@@ -903,6 +903,10 @@ const maxPhoneNumberLength = 15 // Maximum digits in a phone number
 
 func SanitizePhone(phone *string) {
 	if phone != nil && len(*phone) > 0 && !strings.Contains(*phone, "@") {
+		// Normalize before appending the suffix so raw input like 087xxx
+		// becomes 62xxx instead of an unparseable 087xxx@s.whatsapp.net
+		// (which made IsOnWhatsApp time out on every send).
+		*phone = NormalizePhone(*phone)
 		if len(*phone) <= maxPhoneNumberLength {
 			*phone = fmt.Sprintf("%s%s", *phone, config.WhatsappTypeUser)
 		} else {
