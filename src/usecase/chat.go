@@ -13,7 +13,9 @@ import (
 	"github.com/aldinokemal/go-whatsapp-web-multidevice/pkg/utils"
 	"github.com/aldinokemal/go-whatsapp-web-multidevice/validations"
 	"github.com/sirupsen/logrus"
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
+	"go.mau.fi/whatsmeow/types"
 )
 
 type serviceChat struct {
@@ -208,11 +210,18 @@ func (service serviceChat) GetChatMessages(ctx context.Context, request domainCh
 
 	// Convert entities to domain objects
 	messageInfos := make([]domainChat.MessageInfo, 0, len(messages))
+	senderNames := make(map[string]string, len(messages))
 	for _, message := range messages {
+		senderName, seen := senderNames[message.Sender]
+		if !seen {
+			senderName = groupSenderName(ctx, service.chatStorageRepo, deviceID, chat.JID, message)
+			senderNames[message.Sender] = senderName
+		}
 		messageInfo := domainChat.MessageInfo{
 			ID:           message.ID,
 			ChatJID:      message.ChatJID,
 			SenderJID:    message.Sender,
+			SenderName:   senderName,
 			Content:      message.Content,
 			Timestamp:    message.Timestamp.Format(time.RFC3339),
 			IsFromMe:     message.IsFromMe,
@@ -268,6 +277,94 @@ func (service serviceChat) GetChatMessages(ctx context.Context, request domainCh
 	}).Info("Retrieved chat messages successfully")
 
 	return response, nil
+}
+
+// groupSenderName is the label above an incoming group bubble.
+// The name saved on the phone (address book) wins. The 1:1 chat name, then the
+// sender's own WhatsApp push name, are only used when the phone has no saved name.
+func groupSenderName(ctx context.Context, repo domainChatStorage.IChatStorageRepository, deviceID, chatJID string, message *domainChatStorage.Message) string {
+	if message == nil || message.IsFromMe || !strings.HasSuffix(chatJID, "@g.us") {
+		return ""
+	}
+	sender := strings.TrimSpace(message.Sender)
+	if sender == "" || strings.HasSuffix(sender, "@g.us") {
+		return ""
+	}
+	user := strings.Split(sender, "@")[0]
+	if name := addressBookName(ctx, sender); name != "" && name != user {
+		return name
+	}
+	contact, err := repo.GetChatByDevice(deviceID, sender)
+	if err == nil && contact != nil {
+		if name := usableSenderName(contact.Name, user); name != "" {
+			return name
+		}
+	}
+	if name := contactPushName(ctx, sender); name != "" && name != user {
+		return name
+	}
+	return ""
+}
+
+func usableSenderName(name, user string) string {
+	name = strings.TrimSpace(name)
+	if name == "" || name == user || strings.HasPrefix(name, "Group ") || strings.HasPrefix(name, "Newsletter ") {
+		return ""
+	}
+	return name
+}
+
+// addressBookName is the contact name saved on the phone, not the name the person set on WhatsApp.
+func addressBookName(ctx context.Context, sender string) string {
+	client := whatsapp.ClientFromContext(ctx)
+	jid, ok := senderLookupJID(sender)
+	if !ok {
+		return ""
+	}
+	if name := savedPhoneName(ctx, client, jid); name != "" {
+		return name
+	}
+	if lid := utils.ResolvePhoneToLID(ctx, jid, client); !lid.IsEmpty() {
+		return savedPhoneName(ctx, client, lid)
+	}
+	return ""
+}
+
+func contactPushName(ctx context.Context, sender string) string {
+	client := whatsapp.ClientFromContext(ctx)
+	jid, ok := senderLookupJID(sender)
+	if !ok || client == nil {
+		return ""
+	}
+	if name := contactDisplayName(ctx, client, jid); name != "" {
+		return name
+	}
+	if lid := utils.ResolvePhoneToLID(ctx, jid, client); !lid.IsEmpty() {
+		return contactDisplayName(ctx, client, lid)
+	}
+	return ""
+}
+
+func senderLookupJID(sender string) (types.JID, bool) {
+	jid, err := types.ParseJID(sender)
+	if err != nil || jid.IsEmpty() {
+		return types.JID{}, false
+	}
+	return jid, true
+}
+
+func savedPhoneName(ctx context.Context, client *whatsmeow.Client, jid types.JID) string {
+	if client == nil || client.Store == nil || client.Store.Contacts == nil || jid.IsEmpty() {
+		return ""
+	}
+	contact, err := client.Store.Contacts.GetContact(ctx, jid)
+	if err != nil || !contact.Found {
+		return ""
+	}
+	if name := strings.TrimSpace(contact.FullName); name != "" {
+		return name
+	}
+	return strings.TrimSpace(contact.FirstName)
 }
 
 func deviceIDFromContext(ctx context.Context) string {

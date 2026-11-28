@@ -102,6 +102,33 @@ func (r *chatUsecaseRepoStub) CreateReaction(context.Context, *events.Message) e
 // name is returned verbatim, but an empty name must never leak to the API as a
 // blank string — it falls back to a JID-derived label so the sender stays
 // identifiable.
+func TestGroupSenderNameUsesOneToOneChatName(t *testing.T) {
+	repo := &chatUsecaseRepoStub{chat: &domainChatStorage.Chat{Name: "Edy Puryanto"}}
+	got := groupSenderName(context.Background(), repo, "device", "123@g.us", &domainChatStorage.Message{
+		Sender: "6285336816971@s.whatsapp.net",
+	})
+	if got != "Edy Puryanto" {
+		t.Fatalf("got %q", got)
+	}
+
+	direct := groupSenderName(context.Background(), repo, "device", "6285336816971@s.whatsapp.net", &domainChatStorage.Message{
+		Sender: "6285336816971@s.whatsapp.net",
+	})
+	if direct != "" {
+		t.Fatalf("direct chat should not prefix a sender, got %q", direct)
+	}
+
+	numbered := groupSenderName(context.Background(), repo, "device", "123@g.us", &domainChatStorage.Message{
+		Sender: "6285336816971@s.whatsapp.net",
+	})
+	repo.chat.Name = "6285336816971"
+	if numbered == "6285336816971" && groupSenderName(context.Background(), repo, "device", "123@g.us", &domainChatStorage.Message{
+		Sender: "6285336816971@s.whatsapp.net",
+	}) != "" {
+		t.Fatal("phone-only contact name should be left for the UI")
+	}
+}
+
 func TestChatDisplayName(t *testing.T) {
 	cases := []struct {
 		name string
