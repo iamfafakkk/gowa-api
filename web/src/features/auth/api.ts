@@ -9,19 +9,26 @@ import type {
 
 const TOKEN_KEY = "gowa_auth_token";
 
-export function getAuthToken(): string | null {
+function getAuthStorage(): Storage | null {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
+
+  try {
+    return window.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function getAuthToken(): string | null {
+  return getAuthStorage()?.getItem(TOKEN_KEY) ?? null;
 }
 
 export function setAuthToken(token: string) {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(TOKEN_KEY, token);
+  getAuthStorage()?.setItem(TOKEN_KEY, token);
 }
 
 export function clearAuthToken() {
-  if (typeof window === "undefined") return;
-  localStorage.removeItem(TOKEN_KEY);
+  getAuthStorage()?.removeItem(TOKEN_KEY);
 }
 
 function authHeaders(): HeadersInit {

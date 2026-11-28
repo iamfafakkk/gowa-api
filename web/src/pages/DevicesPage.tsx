@@ -3,6 +3,7 @@ import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import ExitToAppRoundedIcon from "@mui/icons-material/ExitToAppRounded";
 import QrCode2RoundedIcon from "@mui/icons-material/QrCode2Rounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
+import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import {
   Alert,
   Button,
@@ -25,6 +26,7 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { DeviceLoginDialog } from "../components/DeviceLoginDialog";
+import { DeviceWebhookDialog } from "../components/DeviceWebhookDialog";
 import {
   DEVICE_STATE_FILTER_OPTIONS,
   filterDevices,
@@ -67,12 +69,15 @@ export function DevicesPage() {
     requestCodeLogin,
     logoutDevice,
     deleteDevice,
+    getDeviceWebhook,
+    updateDeviceWebhook,
   } = useDevices();
   const [deviceId, setDeviceId] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [loginDevice, setLoginDevice] = useState<DeviceRecord | null>(null);
+  const [webhookDevice, setWebhookDevice] = useState<DeviceRecord | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -316,6 +321,14 @@ export function DevicesPage() {
                       ) : null}
                       <Button
                         size="small"
+                        variant="outlined"
+                        startIcon={<SettingsRoundedIcon />}
+                        onClick={() => setWebhookDevice(device)}
+                      >
+                        Webhook
+                      </Button>
+                      <Button
+                        size="small"
                         color="error"
                         variant="outlined"
                         startIcon={<DeleteOutlineRoundedIcon />}
@@ -340,6 +353,20 @@ export function DevicesPage() {
           onLoginSuccess={() => refreshDevices()}
           onRequestQr={(currentId) => requestQrLogin(currentId)}
           onRequestCode={(currentId, phone) => requestCodeLogin({ deviceId: currentId, phone })}
+        />
+      ) : null}
+
+      {webhookDevice ? (
+        <DeviceWebhookDialog
+          key={getDeviceKey(webhookDevice)}
+          device={webhookDevice}
+          onClose={() => setWebhookDevice(null)}
+          onLoad={getDeviceWebhook}
+          onSave={updateDeviceWebhook}
+          onSaved={(message) => {
+            setFormError(null);
+            setFormSuccess(message);
+          }}
         />
       ) : null}
 

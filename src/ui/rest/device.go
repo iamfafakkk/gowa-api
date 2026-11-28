@@ -2,6 +2,7 @@ package rest
 
 import (
 	"fmt"
+	"net/url"
 
 	"github.com/aldinokemal/go-whatsapp-web-multidevice/config"
 	"github.com/aldinokemal/go-whatsapp-web-multidevice/domains/chatstorage"
@@ -9,6 +10,18 @@ import (
 	"github.com/aldinokemal/go-whatsapp-web-multidevice/pkg/utils"
 	"github.com/gofiber/fiber/v2"
 )
+
+// deviceIDFromPath reads the :device_id route param with percent-decoding.
+// Fiber does not unescape path params by default, so an id like "test 1"
+// arrives as "test%201"; without decoding, lookups silently target the
+// wrong key and delete/purge becomes a no-op that still reports success.
+func deviceIDFromPath(c *fiber.Ctx) string {
+	deviceID := c.Params("device_id")
+	if decoded, err := url.PathUnescape(deviceID); err == nil {
+		return decoded
+	}
+	return deviceID
+}
 
 type Device struct {
 	Service device.IDeviceUsecase
@@ -47,7 +60,7 @@ func (handler *Device) ListDevices(c *fiber.Ctx) error {
 }
 
 func (handler *Device) GetDevice(c *fiber.Ctx) error {
-	deviceID := c.Params("device_id")
+	deviceID := deviceIDFromPath(c)
 	device, err := handler.Service.GetDevice(c.UserContext(), deviceID)
 	utils.PanicIfNeeded(err)
 
@@ -113,7 +126,7 @@ func (handler *Device) AddDevice(c *fiber.Ctx) error {
 }
 
 func (handler *Device) RemoveDevice(c *fiber.Ctx) error {
-	deviceID := c.Params("device_id")
+	deviceID := deviceIDFromPath(c)
 	err := handler.Service.RemoveDevice(c.UserContext(), deviceID)
 	utils.PanicIfNeeded(err)
 
@@ -126,7 +139,7 @@ func (handler *Device) RemoveDevice(c *fiber.Ctx) error {
 }
 
 func (handler *Device) LoginDevice(c *fiber.Ctx) error {
-	deviceID := c.Params("device_id")
+	deviceID := deviceIDFromPath(c)
 	response, err := handler.Service.LoginDevice(c.UserContext(), deviceID)
 	utils.PanicIfNeeded(err)
 
@@ -143,7 +156,7 @@ func (handler *Device) LoginDevice(c *fiber.Ctx) error {
 }
 
 func (handler *Device) LoginDeviceWithCode(c *fiber.Ctx) error {
-	deviceID := c.Params("device_id")
+	deviceID := deviceIDFromPath(c)
 	code, err := handler.Service.LoginDeviceWithCode(c.UserContext(), deviceID, c.Query("phone"))
 	utils.PanicIfNeeded(err)
 
@@ -159,7 +172,7 @@ func (handler *Device) LoginDeviceWithCode(c *fiber.Ctx) error {
 }
 
 func (handler *Device) LogoutDevice(c *fiber.Ctx) error {
-	deviceID := c.Params("device_id")
+	deviceID := deviceIDFromPath(c)
 	err := handler.Service.LogoutDevice(c.UserContext(), deviceID)
 	utils.PanicIfNeeded(err)
 
@@ -172,7 +185,7 @@ func (handler *Device) LogoutDevice(c *fiber.Ctx) error {
 }
 
 func (handler *Device) ReconnectDevice(c *fiber.Ctx) error {
-	deviceID := c.Params("device_id")
+	deviceID := deviceIDFromPath(c)
 	err := handler.Service.ReconnectDevice(c.UserContext(), deviceID)
 	utils.PanicIfNeeded(err)
 
@@ -185,7 +198,7 @@ func (handler *Device) ReconnectDevice(c *fiber.Ctx) error {
 }
 
 func (handler *Device) Status(c *fiber.Ctx) error {
-	deviceID := c.Params("device_id")
+	deviceID := deviceIDFromPath(c)
 	isConnected, isLoggedIn, err := handler.Service.GetStatus(c.UserContext(), deviceID)
 	utils.PanicIfNeeded(err)
 
@@ -203,7 +216,7 @@ func (handler *Device) Status(c *fiber.Ctx) error {
 
 // UpdateDeviceWebhook handles PATCH /devices/:device_id/webhook.
 func (handler *Device) UpdateDeviceWebhook(c *fiber.Ctx) error {
-	deviceID := c.Params("device_id")
+	deviceID := deviceIDFromPath(c)
 	var req struct {
 		WebhookURL                *string `json:"webhook_url"`
 		WebhookSecret             string  `json:"webhook_secret"`
@@ -255,7 +268,7 @@ func (handler *Device) UpdateDeviceWebhook(c *fiber.Ctx) error {
 
 // GetDeviceWebhook handles GET /devices/:device_id/webhook.
 func (handler *Device) GetDeviceWebhook(c *fiber.Ctx) error {
-	deviceID := c.Params("device_id")
+	deviceID := deviceIDFromPath(c)
 	config, err := handler.Service.GetDeviceWebhookConfig(c.UserContext(), deviceID)
 	utils.PanicIfNeeded(err)
 

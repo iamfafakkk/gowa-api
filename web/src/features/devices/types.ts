@@ -55,3 +55,12 @@ export type DeviceConnectionStatus = {
 };
 
 export type ConfirmAction = "logout" | "delete";
+
+export type DeviceWebhookConfig = {
+  webhookUrl: string;
+  webhookSecret: string;
+  webhookEvents: string;
+  webhookInsecureSkipVerify: boolean;
+};
+
+export type UpdateDeviceWebhookInput = DeviceWebhookConfig;

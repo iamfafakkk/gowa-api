@@ -19,6 +19,18 @@ export const defaultDevicesContext: DevicesContextValue = {
   requestCodeLogin: async () => ({ deviceId: "device", pairCode: "" }),
   logoutDevice: async () => {},
   deleteDevice: async () => {},
+  getDeviceWebhook: async () => ({
+    webhookUrl: "",
+    webhookSecret: "",
+    webhookEvents: "",
+    webhookInsecureSkipVerify: false,
+  }),
+  updateDeviceWebhook: async () => ({
+    webhookUrl: "",
+    webhookSecret: "",
+    webhookEvents: "",
+    webhookInsecureSkipVerify: false,
+  }),
 };
 
 export function renderWithProviders(ui: ReactElement, options: RenderOptions = {}) {

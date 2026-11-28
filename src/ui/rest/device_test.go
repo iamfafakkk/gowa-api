@@ -36,6 +36,39 @@ func newAddDeviceTestApp(stub *addDeviceStubUsecase) *fiber.App {
 	return app
 }
 
+// removeDeviceStubUsecase records the device id passed to RemoveDevice.
+type removeDeviceStubUsecase struct {
+	domainDevice.IDeviceUsecase
+	receivedDeviceID string
+}
+
+func (s *removeDeviceStubUsecase) RemoveDevice(_ context.Context, deviceID string) error {
+	s.receivedDeviceID = deviceID
+	return nil
+}
+
+// TestRemoveDevice_DecodesPathParam guards against Fiber handing the handler the
+// still-encoded route param ("test%201"), which made DELETE a silent no-op for
+// device ids containing spaces or other reserved characters.
+func TestRemoveDevice_DecodesPathParam(t *testing.T) {
+	stub := &removeDeviceStubUsecase{}
+	app := fiber.New()
+	controller := Device{Service: stub}
+	app.Delete("/devices/:device_id", controller.RemoveDevice)
+
+	req := httptest.NewRequest(http.MethodDelete, "/devices/test%201", nil)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", resp.StatusCode)
+	}
+	if stub.receivedDeviceID != "test 1" {
+		t.Fatalf("expected decoded device id %q, got %q", "test 1", stub.receivedDeviceID)
+	}
+}
+
 // TestAddDevice_ForwardsFullWebhookConfig verifies that POST /devices accepts the
 // complete webhook configuration (url, secret, events, insecure_skip_verify) that the
 // device manager UI sends, instead of silently dropping everything but webhook_url.

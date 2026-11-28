@@ -2,9 +2,11 @@ import { createContext } from "react";
 import type {
   CreateDeviceInput,
   DeviceRecord,
+  DeviceWebhookConfig,
   LoginCodeInput,
   LoginCodeResult,
   LoginQrResult,
+  UpdateDeviceWebhookInput,
 } from "./types";
 
 export type DevicesContextValue = {
@@ -18,6 +20,11 @@ export type DevicesContextValue = {
   requestCodeLogin: (input: LoginCodeInput) => Promise<LoginCodeResult>;
   logoutDevice: (deviceId: string) => Promise<void>;
   deleteDevice: (deviceId: string) => Promise<void>;
+  getDeviceWebhook: (deviceId: string) => Promise<DeviceWebhookConfig>;
+  updateDeviceWebhook: (
+    deviceId: string,
+    input: UpdateDeviceWebhookInput,
+  ) => Promise<DeviceWebhookConfig>;
 };
 
 export const DevicesContext = createContext<DevicesContextValue | null>(null);

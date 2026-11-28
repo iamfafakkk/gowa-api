@@ -2,9 +2,11 @@ import type {
   CreateDeviceInput,
   DeviceConnectionStatus,
   DeviceRecord,
+  DeviceWebhookConfig,
   LoginCodeInput,
   LoginCodeResult,
   LoginQrResult,
+  UpdateDeviceWebhookInput,
 } from "./types";
 import { withBasePath } from "../../config/runtime";
 import { withAuthHeader } from "../auth/api";
@@ -127,4 +129,54 @@ export async function deleteDevice(deviceId: string): Promise<void> {
   );
 
   await readJson(response);
+}
+
+type DeviceWebhookPayload = {
+  webhook_url?: string;
+  webhook_secret?: string;
+  webhook_events?: string;
+  webhook_insecure_skip_verify?: boolean;
+};
+
+function toDeviceWebhookConfig(payload: DeviceWebhookPayload): DeviceWebhookConfig {
+  return {
+    webhookUrl: payload.webhook_url ?? "",
+    webhookSecret: payload.webhook_secret ?? "",
+    webhookEvents: payload.webhook_events ?? "",
+    webhookInsecureSkipVerify: Boolean(payload.webhook_insecure_skip_verify),
+  };
+}
+
+export async function getDeviceWebhook(deviceId: string): Promise<DeviceWebhookConfig> {
+  const response = await fetch(
+    withBasePath(`/devices/${encodeURIComponent(deviceId)}/webhook`),
+    withAuthHeader()
+  );
+
+  const results = await readJson<DeviceWebhookPayload>(response);
+  return toDeviceWebhookConfig(results);
+}
+
+export async function updateDeviceWebhook(
+  deviceId: string,
+  input: UpdateDeviceWebhookInput
+): Promise<DeviceWebhookConfig> {
+  const response = await fetch(
+    withBasePath(`/devices/${encodeURIComponent(deviceId)}/webhook`),
+    withAuthHeader({
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        webhook_url: input.webhookUrl.trim(),
+        webhook_secret: input.webhookSecret,
+        webhook_events: input.webhookEvents,
+        webhook_insecure_skip_verify: input.webhookInsecureSkipVerify,
+      }),
+    })
+  );
+
+  const results = await readJson<DeviceWebhookPayload>(response);
+  return toDeviceWebhookConfig(results);
 }

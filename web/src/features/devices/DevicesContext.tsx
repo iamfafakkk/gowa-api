@@ -6,15 +6,18 @@ import {
 import {
   createDevice as createDeviceRequest,
   deleteDevice as deleteDeviceRequest,
+  getDeviceWebhook as getDeviceWebhookRequest,
   listDevices,
   loginDeviceQr,
   loginDeviceWithCode,
   logoutDevice as logoutDeviceRequest,
+  updateDeviceWebhook as updateDeviceWebhookRequest,
 } from "./api";
 import type {
   CreateDeviceInput,
   DeviceRecord,
   LoginCodeInput,
+  UpdateDeviceWebhookInput,
 } from "./types";
 import { DevicesContext } from "./context";
 
@@ -77,6 +80,14 @@ export function DevicesProvider({ children }: PropsWithChildren) {
     await refreshDevices();
   }
 
+  async function getDeviceWebhook(deviceId: string) {
+    return getDeviceWebhookRequest(deviceId);
+  }
+
+  async function updateDeviceWebhook(deviceId: string, input: UpdateDeviceWebhookInput) {
+    return updateDeviceWebhookRequest(deviceId, input);
+  }
+
   return (
     <DevicesContext.Provider
       value={{
@@ -90,6 +101,8 @@ export function DevicesProvider({ children }: PropsWithChildren) {
         requestCodeLogin,
         logoutDevice,
         deleteDevice,
+        getDeviceWebhook,
+        updateDeviceWebhook,
       }}
     >
       {children}
