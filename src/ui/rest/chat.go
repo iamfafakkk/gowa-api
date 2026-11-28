@@ -1,11 +1,24 @@
 package rest
 
 import (
+	"net/url"
+
 	domainChat "github.com/aldinokemal/go-whatsapp-web-multidevice/domains/chat"
 	"github.com/aldinokemal/go-whatsapp-web-multidevice/infrastructure/whatsapp"
 	"github.com/aldinokemal/go-whatsapp-web-multidevice/pkg/utils"
 	"github.com/gofiber/fiber/v2"
 )
+
+// chatJIDFromPath reads :chat_jid with percent-decoding.
+// Fiber leaves path params encoded, so 628...@g.us arrives as 628...%40g.us
+// and the chat lookup misses, returning an empty message list.
+func chatJIDFromPath(c *fiber.Ctx) string {
+	jid := c.Params("chat_jid")
+	if decoded, err := url.PathUnescape(jid); err == nil {
+		return decoded
+	}
+	return jid
+}
 
 type Chat struct {
 	Service domainChat.IChatUsecase
@@ -52,7 +65,7 @@ func (controller *Chat) GetChatMessages(c *fiber.Ctx) error {
 	var request domainChat.GetChatMessagesRequest
 
 	// Parse path parameter
-	request.ChatJID = c.Params("chat_jid")
+	request.ChatJID = chatJIDFromPath(c)
 
 	// Parse query parameters
 	request.Limit = c.QueryInt("limit", 50)
@@ -89,7 +102,7 @@ func (controller *Chat) PinChat(c *fiber.Ctx) error {
 	var request domainChat.PinChatRequest
 
 	// Parse path parameter
-	request.ChatJID = c.Params("chat_jid")
+	request.ChatJID = chatJIDFromPath(c)
 
 	// Parse JSON body
 	if err := c.BodyParser(&request); err != nil {
@@ -116,7 +129,7 @@ func (controller *Chat) SetDisappearingTimer(c *fiber.Ctx) error {
 	var request domainChat.SetDisappearingTimerRequest
 
 	// Parse path parameter
-	request.ChatJID = c.Params("chat_jid")
+	request.ChatJID = chatJIDFromPath(c)
 
 	// Parse JSON body
 	if err := c.BodyParser(&request); err != nil {
@@ -143,7 +156,7 @@ func (controller *Chat) ArchiveChat(c *fiber.Ctx) error {
 	var request domainChat.ArchiveChatRequest
 
 	// Parse path parameter
-	request.ChatJID = c.Params("chat_jid")
+	request.ChatJID = chatJIDFromPath(c)
 
 	// Parse JSON body
 	if err := c.BodyParser(&request); err != nil {
