@@ -102,6 +102,29 @@ func (r *chatUsecaseRepoStub) CreateReaction(context.Context, *events.Message) e
 // name is returned verbatim, but an empty name must never leak to the API as a
 // blank string — it falls back to a JID-derived label so the sender stays
 // identifiable.
+func TestPlaceholderGroupName(t *testing.T) {
+	jid := "6283845701453-1624787011@g.us"
+	if !placeholderGroupName(jid, "Group 6283845701453-1624787011") {
+		t.Fatal("stored fallback should be treated as a placeholder")
+	}
+	if placeholderGroupName(jid, "Teknisi Mamura") {
+		t.Fatal("a real subject must be kept")
+	}
+	if placeholderGroupName("6285336816971@s.whatsapp.net", "") {
+		t.Fatal("direct chats are not group placeholders")
+	}
+}
+
+func TestPreviewTextCollapsesAndTruncates(t *testing.T) {
+	got := previewText(&domainChatStorage.Message{Content: "Damar  https://maps.google.com/?q=1,2"})
+	if got != "Damar https://maps.google.com/?q=1,2" {
+		t.Fatalf("got %q", got)
+	}
+	if previewText(&domainChatStorage.Message{MediaType: "image"}) != "Gambar" {
+		t.Fatal("image preview")
+	}
+}
+
 func TestGroupSenderNameUsesOneToOneChatName(t *testing.T) {
 	repo := &chatUsecaseRepoStub{chat: &domainChatStorage.Chat{Name: "Edy Puryanto"}}
 	got := groupSenderName(context.Background(), repo, "device", "123@g.us", &domainChatStorage.Message{

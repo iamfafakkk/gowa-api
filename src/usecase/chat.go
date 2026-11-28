@@ -35,6 +35,98 @@ func NewChatService(chatStorageRepo domainChatStorage.IChatStorageRepository) do
 // impossible to identify (issue #675). The fallback mirrors the storage-layer
 // convention in GetChatNameWithPushName: "Status" for status@broadcast, phone
 // number for 1:1, "Group <id>" / "Newsletter <id>" for those address spaces.
+func placeholderGroupName(jid, name string) bool {
+	if !utils.IsGroupJID(jid) {
+		return false
+	}
+	name = strings.TrimSpace(name)
+	user := utils.ExtractPhoneFromJID(jid)
+	return name == "" || name == user || name == "Group "+user
+}
+
+// resolveChatName replaces the stored "Group <id>" placeholder with the WhatsApp subject.
+func resolveChatName(ctx context.Context, repo domainChatStorage.IChatStorageRepository, chat *domainChatStorage.Chat) string {
+	if chat == nil {
+		return ""
+	}
+	name := strings.TrimSpace(chat.Name)
+	if !placeholderGroupName(chat.JID, name) {
+		return chatDisplayName(chat.JID, name)
+	}
+	subject := groupSubject(ctx, chat.JID)
+	if subject == "" {
+		return chatDisplayName(chat.JID, name)
+	}
+	chat.Name = subject
+	if err := repo.StoreChat(chat); err != nil {
+		logrus.WithError(err).WithField("chat_jid", chat.JID).Debug("failed to store group subject")
+	}
+	return subject
+}
+
+func groupSubject(ctx context.Context, groupJID string) string {
+	client := whatsapp.ClientFromContext(ctx)
+	if client == nil {
+		return ""
+	}
+	jid, err := types.ParseJID(groupJID)
+	if err != nil {
+		return ""
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	info, err := client.GetGroupInfo(lookupCtx, jid)
+	if err != nil || info == nil {
+		return ""
+	}
+	return strings.TrimSpace(info.Name)
+}
+
+func lastMessagePreview(repo domainChatStorage.IChatStorageRepository, deviceID, chatJID string) string {
+	if deviceID == "" || chatJID == "" {
+		return ""
+	}
+	messages, err := repo.GetMessages(&domainChatStorage.MessageFilter{
+		DeviceID: deviceID,
+		ChatJID:  chatJID,
+		Limit:    1,
+	})
+	if err != nil || len(messages) == 0 || messages[0] == nil {
+		return ""
+	}
+	return previewText(messages[0])
+}
+
+func previewText(message *domainChatStorage.Message) string {
+	if message == nil {
+		return ""
+	}
+	if text := strings.TrimSpace(message.Content); text != "" {
+		text = strings.Join(strings.Fields(text), " ")
+		runes := []rune(text)
+		if len(runes) > 80 {
+			return string(runes[:80]) + "..."
+		}
+		return text
+	}
+	switch message.MediaType {
+	case "image":
+		return "Gambar"
+	case "video":
+		return "Video"
+	case "audio", "ptt", "voice":
+		return "Audio"
+	case "document":
+		return "Dokumen"
+	case "sticker":
+		return "Stiker"
+	case "call":
+		return "Panggilan"
+	default:
+		return strings.TrimSpace(message.MediaType)
+	}
+}
+
 func chatDisplayName(jid, name string) string {
 	if name != "" {
 		return name
@@ -60,9 +152,10 @@ func (service serviceChat) ListChats(ctx context.Context, request domainChat.Lis
 		return response, err
 	}
 
+	deviceID := deviceIDFromContext(ctx)
 	// Create filter from request
 	filter := &domainChatStorage.ChatFilter{
-		DeviceID:   deviceIDFromContext(ctx),
+		DeviceID:   deviceID,
 		Limit:      request.Limit,
 		Offset:     request.Offset,
 		SearchName: request.Search,
@@ -90,7 +183,8 @@ func (service serviceChat) ListChats(ctx context.Context, request domainChat.Lis
 	for _, chat := range chats {
 		chatInfo := domainChat.ChatInfo{
 			JID:                 chat.JID,
-			Name:                chatDisplayName(chat.JID, chat.Name),
+			Name:                resolveChatName(ctx, service.chatStorageRepo, chat),
+			LastMessage:         lastMessagePreview(service.chatStorageRepo, deviceID, chat.JID),
 			LastMessageTime:     chat.LastMessageTime.Format(time.RFC3339),
 			EphemeralExpiration: chat.EphemeralExpiration,
 			CreatedAt:           chat.CreatedAt.Format(time.RFC3339),
@@ -250,7 +344,7 @@ func (service serviceChat) GetChatMessages(ctx context.Context, request domainCh
 	// Create chat info for response
 	chatInfo := domainChat.ChatInfo{
 		JID:                 chat.JID,
-		Name:                chatDisplayName(chat.JID, chat.Name),
+		Name:                resolveChatName(ctx, service.chatStorageRepo, chat),
 		LastMessageTime:     chat.LastMessageTime.Format(time.RFC3339),
 		EphemeralExpiration: chat.EphemeralExpiration,
 		CreatedAt:           chat.CreatedAt.Format(time.RFC3339),
