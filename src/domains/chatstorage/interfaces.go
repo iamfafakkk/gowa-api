@@ -34,6 +34,10 @@ type IChatStorageRepository interface {
 	DeleteMessage(id, chatJID string) error
 	DeleteMessageByDevice(deviceID, id, chatJID string) error
 	StoreSentMessageWithContext(ctx context.Context, messageID string, senderJID string, recipientJID string, content string, timestamp time.Time, msg *waE2E.Message) error
+	// AdvanceMessageReceipt upgrades outbound ACK status (sent < delivered < read) and never downgrades.
+	AdvanceMessageReceipt(deviceID string, messageIDs []string, status string) error
+	// GetMessageReceipts returns receipt status keyed by message id for the given device.
+	GetMessageReceipts(deviceID string, messageIDs []string) (map[string]string, error)
 
 	// Chatwoot correlation operations
 	UpsertChatwootMessageLink(link *ChatwootMessageLink) error

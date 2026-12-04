@@ -759,10 +759,23 @@ func findStoreDeviceByJID(ctx context.Context, container *sqlstore.Container, ji
 	return nil, nil
 }
 
+var syncWAVersionOnce sync.Once
+
 func configureDeviceProps() {
 	osName := fmt.Sprintf("%s %s", config.AppOs, config.AppVersion)
 	store.DeviceProps.PlatformType = &config.AppPlatform
 	store.DeviceProps.Os = &osName
+	syncWAVersionOnce.Do(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		latest, err := whatsmeow.GetLatestVersion(ctx, nil)
+		if err != nil {
+			logrus.Warnf("Failed to fetch latest WhatsApp web version (using library default %s): %v", store.GetWAVersion(), err)
+			return
+		}
+		store.SetWAVersion(*latest)
+		logrus.Infof("WhatsApp web version set to %s", latest.String())
+	})
 }
 
 // StoreInfo returns configured store URIs for observability.

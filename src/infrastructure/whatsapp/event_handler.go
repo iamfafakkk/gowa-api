@@ -53,7 +53,7 @@ func handler(ctx context.Context, instance *DeviceInstance, rawEvt any) {
 	case *events.Message:
 		handleMessage(ctx, evt, chatStorageRepo, client)
 	case *events.Receipt:
-		handleReceipt(ctx, evt, instance.JID(), client)
+		handleReceipt(ctx, evt, instance.JID(), client, chatStorageRepo)
 	case *events.Archive:
 		handleArchive(ctx, evt, chatStorageRepo, client)
 	case *events.Presence:
@@ -262,15 +262,30 @@ func handleStreamReplaced(_ context.Context) {
 	os.Exit(0)
 }
 
-func handleReceipt(ctx context.Context, evt *events.Receipt, deviceID string, client *whatsmeow.Client) {
+func handleReceipt(ctx context.Context, evt *events.Receipt, deviceID string, client *whatsmeow.Client, chatStorageRepo domainChatStorage.IChatStorageRepository) {
 	sendReceipt := false
+	status := ""
 	switch evt.Type {
-	case types.ReceiptTypeRead, types.ReceiptTypeReadSelf:
+	case types.ReceiptTypeRead, types.ReceiptTypeReadSelf, types.ReceiptTypePlayed:
 		sendReceipt = true
+		status = "read"
 		log.Infof("%v was read by %s at %s: %+v", evt.MessageIDs, evt.SourceString(), evt.Timestamp, evt)
 	case types.ReceiptTypeDelivered:
 		sendReceipt = true
+		status = "delivered"
 		log.Infof("%s was delivered to %s at %s: %+v", evt.MessageIDs[0], evt.SourceString(), evt.Timestamp, evt)
+	}
+
+	// Persist ACK locally for every linked device. Webhook forwarding still
+	// keeps the primary-device-only filter below (see AGENTS.md).
+	if sendReceipt && chatStorageRepo != nil && status != "" && len(evt.MessageIDs) > 0 {
+		ids := make([]string, 0, len(evt.MessageIDs))
+		for _, id := range evt.MessageIDs {
+			ids = append(ids, string(id))
+		}
+		if err := chatStorageRepo.AdvanceMessageReceipt(deviceID, ids, status); err != nil {
+			logrus.Errorf("Failed to persist ack status locally: %v", err)
+		}
 	}
 
 	// Forward receipt (ack) event to webhook if configured

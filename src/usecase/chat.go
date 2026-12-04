@@ -82,9 +82,9 @@ func groupSubject(ctx context.Context, groupJID string) string {
 	return strings.TrimSpace(info.Name)
 }
 
-func lastMessageSummary(repo domainChatStorage.IChatStorageRepository, deviceID, chatJID string) (preview string, isFromMe bool, messageID string) {
+func lastMessageSummary(repo domainChatStorage.IChatStorageRepository, deviceID, chatJID string) (preview string, isFromMe bool, messageID, receipt string) {
 	if deviceID == "" || chatJID == "" {
-		return "", false, ""
+		return "", false, "", ""
 	}
 	messages, err := repo.GetMessages(&domainChatStorage.MessageFilter{
 		DeviceID: deviceID,
@@ -92,9 +92,19 @@ func lastMessageSummary(repo domainChatStorage.IChatStorageRepository, deviceID,
 		Limit:    1,
 	})
 	if err != nil || len(messages) == 0 || messages[0] == nil {
-		return "", false, ""
+		return "", false, "", ""
 	}
-	return previewText(messages[0]), messages[0].IsFromMe, messages[0].ID
+	msg := messages[0]
+	receipt = ""
+	if msg.IsFromMe {
+		receipt = "sent"
+		if statuses, err := repo.GetMessageReceipts(deviceID, []string{msg.ID}); err == nil {
+			if status := statuses[msg.ID]; status != "" {
+				receipt = status
+			}
+		}
+	}
+	return previewText(msg), msg.IsFromMe, msg.ID, receipt
 }
 
 func previewText(message *domainChatStorage.Message) string {
@@ -182,7 +192,7 @@ func (service serviceChat) ListChats(ctx context.Context, request domainChat.Lis
 	chatInfos := make([]domainChat.ChatInfo, 0, len(chats))
 	for _, chat := range chats {
 		contactName, bizName := contactNameParts(ctx, chat.JID)
-		lastMessage, lastFromMe, lastMessageID := lastMessageSummary(service.chatStorageRepo, deviceID, chat.JID)
+		lastMessage, lastFromMe, lastMessageID, lastReceipt := lastMessageSummary(service.chatStorageRepo, deviceID, chat.JID)
 		chatInfo := domainChat.ChatInfo{
 			JID:                 chat.JID,
 			Name:                resolveChatName(ctx, service.chatStorageRepo, chat),
@@ -192,6 +202,7 @@ func (service serviceChat) ListChats(ctx context.Context, request domainChat.Lis
 			LastMessageTime:     chat.LastMessageTime.Format(time.RFC3339),
 			LastMessageID:       lastMessageID,
 			IsFromMe:            lastFromMe,
+			LastReceipt:         lastReceipt,
 			EphemeralExpiration: chat.EphemeralExpiration,
 			CreatedAt:           chat.CreatedAt.Format(time.RFC3339),
 			UpdatedAt:           chat.UpdatedAt.Format(time.RFC3339),
@@ -311,6 +322,18 @@ func (service serviceChat) GetChatMessages(ctx context.Context, request domainCh
 		totalCount = 0
 	}
 
+	outboundIDs := make([]string, 0, len(messages))
+	for _, message := range messages {
+		if message != nil && message.IsFromMe {
+			outboundIDs = append(outboundIDs, message.ID)
+		}
+	}
+	receipts, err := service.chatStorageRepo.GetMessageReceipts(deviceID, outboundIDs)
+	if err != nil {
+		logrus.WithError(err).WithField("chat_jid", request.ChatJID).Warn("Failed to load message receipts")
+		receipts = map[string]string{}
+	}
+
 	// Convert entities to domain objects
 	messageInfos := make([]domainChat.MessageInfo, 0, len(messages))
 	senderNames := make(map[string]string, len(messages))
@@ -335,6 +358,13 @@ func (service serviceChat) GetChatMessages(ctx context.Context, request domainCh
 			FileLength:   message.FileLength,
 			CreatedAt:    message.CreatedAt.Format(time.RFC3339),
 			UpdatedAt:    message.UpdatedAt.Format(time.RFC3339),
+		}
+		if message.IsFromMe {
+			if status := receipts[message.ID]; status != "" {
+				messageInfo.Receipt = status
+			} else {
+				messageInfo.Receipt = "sent"
+			}
 		}
 		if len(message.Reactions) > 0 {
 			messageInfo.Reactions = make([]domainChat.ReactionInfo, 0, len(message.Reactions))

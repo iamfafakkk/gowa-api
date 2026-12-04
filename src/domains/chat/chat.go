@@ -57,7 +57,9 @@ type ChatInfo struct {
 	// LastMessageID is the SQLite id of the last stored message (for receipt lookup).
 	LastMessageID string `json:"last_message_id,omitempty"`
 	// IsFromMe is true when the last stored message in this chat was sent by us.
-	IsFromMe            bool   `json:"is_from_me"`
+	IsFromMe bool `json:"is_from_me"`
+	// LastReceipt is sent|delivered|read when IsFromMe (from local ACK store).
+	LastReceipt string `json:"last_receipt,omitempty"`
 	EphemeralExpiration uint32 `json:"ephemeral_expiration"`
 	CreatedAt           string `json:"created_at"`
 	UpdatedAt           string `json:"updated_at"`
@@ -72,6 +74,8 @@ type MessageInfo struct {
 	Content    string         `json:"content"`
 	Timestamp  string         `json:"timestamp"`
 	IsFromMe   bool           `json:"is_from_me"`
+	// Receipt is sent|delivered|read for outbound messages when known.
+	Receipt    string         `json:"receipt,omitempty"`
 	MediaType  string         `json:"media_type"`
 	Reactions  []ReactionInfo `json:"reactions,omitempty"`
 	// CallMetadata is JSON when media_type is "call" (incoming call log).

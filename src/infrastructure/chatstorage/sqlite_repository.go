@@ -302,6 +302,111 @@ func (r *SQLiteRepository) DeleteChatByDevice(deviceID, jid string) error {
 	return tx.Commit()
 }
 
+var messageReceiptRank = map[string]int{
+	"sent":      1,
+	"delivered": 2,
+	"read":      3,
+}
+
+// AdvanceMessageReceipt upgrades outbound ACK status and never downgrades.
+func (r *SQLiteRepository) AdvanceMessageReceipt(deviceID string, messageIDs []string, status string) error {
+	deviceID = strings.TrimSpace(deviceID)
+	status = strings.TrimSpace(status)
+	rank, ok := messageReceiptRank[status]
+	if deviceID == "" || !ok || len(messageIDs) == 0 {
+		return nil
+	}
+
+	now := time.Now()
+	for _, messageID := range messageIDs {
+		messageID = strings.TrimSpace(messageID)
+		if messageID == "" {
+			continue
+		}
+
+		var current string
+		err := r.db.QueryRow(
+			`SELECT status FROM message_receipts WHERE device_id = ? AND message_id = ?`,
+			deviceID, messageID,
+		).Scan(&current)
+		if err != nil && err != sql.ErrNoRows {
+			return err
+		}
+		if err == nil && messageReceiptRank[current] >= rank {
+			continue
+		}
+
+		if err == sql.ErrNoRows {
+			_, err = r.db.Exec(
+				`INSERT INTO message_receipts (device_id, message_id, status, updated_at) VALUES (?, ?, ?, ?)`,
+				deviceID, messageID, status, now,
+			)
+		} else {
+			_, err = r.db.Exec(
+				`UPDATE message_receipts SET status = ?, updated_at = ? WHERE device_id = ? AND message_id = ?`,
+				status, now, deviceID, messageID,
+			)
+		}
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// GetMessageReceipts returns receipt status keyed by message id.
+func (r *SQLiteRepository) GetMessageReceipts(deviceID string, messageIDs []string) (map[string]string, error) {
+	out := map[string]string{}
+	deviceID = strings.TrimSpace(deviceID)
+	if deviceID == "" || len(messageIDs) == 0 {
+		return out, nil
+	}
+
+	ids := make([]string, 0, len(messageIDs))
+	seen := map[string]struct{}{}
+	for _, id := range messageIDs {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+
+	placeholders := make([]string, len(ids))
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, deviceID)
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+
+	rows, err := r.db.Query(
+		`SELECT message_id, status FROM message_receipts WHERE device_id = ? AND message_id IN (`+strings.Join(placeholders, ",")+`)`,
+		args...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var messageID, status string
+		if err := rows.Scan(&messageID, &status); err != nil {
+			return nil, err
+		}
+		out[messageID] = status
+	}
+	return out, rows.Err()
+}
+
 // StoreMessage creates or updates a message
 func (r *SQLiteRepository) StoreMessage(message *domainChatStorage.Message) error {
 	now := time.Now()
@@ -1997,7 +2102,10 @@ func (r *SQLiteRepository) StoreSentMessageWithContext(ctx context.Context, mess
 		FileLength:    fileLength,
 	}
 
-	return r.StoreMessage(message)
+	if err := r.StoreMessage(message); err != nil {
+		return err
+	}
+	return r.AdvanceMessageReceipt(deviceID, []string{messageID}, "sent")
 }
 
 // _____________________________________________________________________________________________________________________
@@ -2255,5 +2363,14 @@ func (r *SQLiteRepository) getMigrations() []string {
 
 		// Migration 34: Store per-device webhook TLS verification override
 		`ALTER TABLE devices ADD COLUMN webhook_insecure_skip_verify BOOLEAN DEFAULT FALSE`,
+
+		// Migration 35: Local outbound ACK status (independent of webhook delivery)
+		`CREATE TABLE IF NOT EXISTS message_receipts (
+			device_id VARCHAR(255) NOT NULL,
+			message_id VARCHAR(255) NOT NULL,
+			status VARCHAR(20) NOT NULL,
+			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (device_id, message_id)
+		)`,
 	}
 }

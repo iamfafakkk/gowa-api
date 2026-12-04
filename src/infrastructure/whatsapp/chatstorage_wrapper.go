@@ -195,6 +195,22 @@ func (r *deviceChatStorage) StoreSentMessageWithContext(ctx context.Context, mes
 	return r.base.StoreSentMessageWithContext(ctx, messageID, senderJID, recipientJID, content, timestamp, msg)
 }
 
+func (r *deviceChatStorage) AdvanceMessageReceipt(deviceID string, messageIDs []string, status string) error {
+	targetDeviceID := deviceID
+	if targetDeviceID == "" {
+		targetDeviceID = r.deviceID
+	}
+	return r.base.AdvanceMessageReceipt(targetDeviceID, messageIDs, status)
+}
+
+func (r *deviceChatStorage) GetMessageReceipts(deviceID string, messageIDs []string) (map[string]string, error) {
+	targetDeviceID := deviceID
+	if targetDeviceID == "" {
+		targetDeviceID = r.deviceID
+	}
+	return r.base.GetMessageReceipts(targetDeviceID, messageIDs)
+}
+
 func (r *deviceChatStorage) GetChatMessageCount(chatJID string) (int64, error) {
 	return r.base.GetChatMessageCountByDevice(r.deviceID, chatJID)
 }
