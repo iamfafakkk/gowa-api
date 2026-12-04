@@ -156,13 +156,6 @@ func (service serviceSend) SendText(ctx context.Context, request domainSend.Mess
 		msg.ExtendedTextMessage.ContextInfo.ForwardingScore = proto.Uint32(100)
 	}
 
-	// Set disappearing message duration if provided
-	if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-		msg.ExtendedTextMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-	} else {
-		msg.ExtendedTextMessage.ContextInfo.Expiration = proto.Uint32(service.getDefaultEphemeralExpiration(request.BaseRequest.Phone))
-	}
-
 	// Get mentions from text (existing behavior - parses @phone from message text)
 	parsedMentions := service.getMentionFromText(ctx, request.Message)
 
@@ -179,6 +172,7 @@ func (service serviceSend) SendText(ctx context.Context, request domainSend.Mess
 	}
 
 	msg.ExtendedTextMessage.ContextInfo = service.mergeReplyContext(ctx, msg.ExtendedTextMessage.ContextInfo, request.ReplyMessageID)
+	msg.ExtendedTextMessage.ContextInfo = service.withEphemeral(ctx, msg.ExtendedTextMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 	ts, err := service.wrapSendMessage(ctx, client, dataWaRecipient, msg, request.Message)
 	if err != nil {
@@ -342,14 +336,8 @@ func (service serviceSend) SendImage(ctx context.Context, request domainSend.Ima
 		}
 	}
 
-	// Set duration expiration
-	if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-		if msg.ImageMessage.ContextInfo == nil {
-			msg.ImageMessage.ContextInfo = &waE2E.ContextInfo{}
-		}
-		msg.ImageMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-	}
 	msg.ImageMessage.ContextInfo = service.mergeReplyContext(ctx, msg.ImageMessage.ContextInfo, request.ReplyMessageID)
+	msg.ImageMessage.ContextInfo = service.withEphemeral(ctx, msg.ImageMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 	caption := "🖼️ Image"
 	if request.Caption != "" {
@@ -435,13 +423,8 @@ func (service serviceSend) SendFile(ctx context.Context, request domainSend.File
 		}
 	}
 
-	if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-		if msg.DocumentMessage.ContextInfo == nil {
-			msg.DocumentMessage.ContextInfo = &waE2E.ContextInfo{}
-		}
-		msg.DocumentMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-	}
 	msg.DocumentMessage.ContextInfo = service.mergeReplyContext(ctx, msg.DocumentMessage.ContextInfo, request.ReplyMessageID)
+	msg.DocumentMessage.ContextInfo = service.withEphemeral(ctx, msg.DocumentMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 	caption := "📄 Document"
 	if fileName != "" {
@@ -895,13 +878,8 @@ func (service serviceSend) SendVideo(ctx context.Context, request domainSend.Vid
 		}
 	}
 
-	if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-		if msg.VideoMessage.ContextInfo == nil {
-			msg.VideoMessage.ContextInfo = &waE2E.ContextInfo{}
-		}
-		msg.VideoMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-	}
 	msg.VideoMessage.ContextInfo = service.mergeReplyContext(ctx, msg.VideoMessage.ContextInfo, request.ReplyMessageID)
+	msg.VideoMessage.ContextInfo = service.withEphemeral(ctx, msg.VideoMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 	caption := "🎥 Video"
 	if request.Caption != "" {
@@ -949,12 +927,7 @@ func (service serviceSend) SendContact(ctx context.Context, request domainSend.C
 		}
 	}
 
-	if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-		if msg.ContactMessage.ContextInfo == nil {
-			msg.ContactMessage.ContextInfo = &waE2E.ContextInfo{}
-		}
-		msg.ContactMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-	}
+	msg.ContactMessage.ContextInfo = service.withEphemeral(ctx, msg.ContactMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 	content := "👤 " + contactName
 	if contactPhone != "" {
@@ -1017,12 +990,7 @@ func (service serviceSend) SendLink(ctx context.Context, request domainSend.Link
 		}
 	}
 
-	if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-		if msg.ExtendedTextMessage.ContextInfo == nil {
-			msg.ExtendedTextMessage.ContextInfo = &waE2E.ContextInfo{}
-		}
-		msg.ExtendedTextMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-	}
+	msg.ExtendedTextMessage.ContextInfo = service.withEphemeral(ctx, msg.ExtendedTextMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 	// If we have a thumbnail image, upload it to WhatsApp's servers
 	if len(metadata.ImageThumb) > 0 {
@@ -1097,12 +1065,7 @@ func (service serviceSend) SendLocation(ctx context.Context, request domainSend.
 		}
 	}
 
-	if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-		if msg.LocationMessage.ContextInfo == nil {
-			msg.LocationMessage.ContextInfo = &waE2E.ContextInfo{}
-		}
-		msg.LocationMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-	}
+	msg.LocationMessage.ContextInfo = service.withEphemeral(ctx, msg.LocationMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 	content := "📍 " + request.Latitude + ", " + request.Longitude
 
@@ -1305,13 +1268,8 @@ func (service serviceSend) SendAudio(ctx context.Context, request domainSend.Aud
 		}
 	}
 
-	if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-		if msg.AudioMessage.ContextInfo == nil {
-			msg.AudioMessage.ContextInfo = &waE2E.ContextInfo{}
-		}
-		msg.AudioMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-	}
 	msg.AudioMessage.ContextInfo = service.mergeReplyContext(ctx, msg.AudioMessage.ContextInfo, request.ReplyMessageID)
+	msg.AudioMessage.ContextInfo = service.withEphemeral(ctx, msg.AudioMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 	content := "🎵 Audio"
 
@@ -1345,12 +1303,7 @@ func (service serviceSend) SendPoll(ctx context.Context, request domainSend.Poll
 
 	msg := client.BuildPollCreation(request.Question, request.Options, request.MaxAnswer)
 
-	if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-		if msg.PollCreationMessage.ContextInfo == nil {
-			msg.PollCreationMessage.ContextInfo = &waE2E.ContextInfo{}
-		}
-		msg.PollCreationMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-	}
+	msg.PollCreationMessage.ContextInfo = service.withEphemeral(ctx, msg.PollCreationMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 	ts, err := service.wrapSendMessage(ctx, client, dataWaRecipient, msg, content)
 	if err != nil {
@@ -1606,13 +1559,7 @@ func (service serviceSend) SendSticker(ctx context.Context, request domainSend.S
 				ForwardingScore: proto.Uint32(100),
 			}
 		}
-
-		if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-			if msg.StickerMessage.ContextInfo == nil {
-				msg.StickerMessage.ContextInfo = &waE2E.ContextInfo{}
-			}
-			msg.StickerMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-		}
+		msg.StickerMessage.ContextInfo = service.withEphemeral(ctx, msg.StickerMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 		content := "🎨 Animated Sticker"
 
@@ -1771,12 +1718,7 @@ func (service serviceSend) SendSticker(ctx context.Context, request domainSend.S
 		}
 	}
 
-	if request.BaseRequest.Duration != nil && *request.BaseRequest.Duration > 0 {
-		if msg.StickerMessage.ContextInfo == nil {
-			msg.StickerMessage.ContextInfo = &waE2E.ContextInfo{}
-		}
-		msg.StickerMessage.ContextInfo.Expiration = proto.Uint32(uint32(*request.BaseRequest.Duration))
-	}
+	msg.StickerMessage.ContextInfo = service.withEphemeral(ctx, msg.StickerMessage.ContextInfo, dataWaRecipient.ToNonAD().String(), request.BaseRequest.Duration)
 
 	content := "🎨 Sticker"
 
@@ -1836,20 +1778,57 @@ func getWebPInfo(ctx context.Context, filePath string) (isAnimated bool, width i
 	return isAnimated, width, height
 }
 
-func (service serviceSend) getDefaultEphemeralExpiration(jid string) (expiration uint32) {
-	expiration = 0
+// withEphemeral copies the chat's disappearing-messages timer onto outbound
+// ContextInfo. Only sets fields when a positive timer is known - omitting them
+// keeps normal (non-disappearing) chats unchanged. Wrong/missing timers cause
+// WhatsApp to show "This message won't disappear / older version".
+func (service serviceSend) withEphemeral(ctx context.Context, ci *waE2E.ContextInfo, chatJID string, duration *int) *waE2E.ContextInfo {
+	exp := service.resolveEphemeralExpiration(ctx, chatJID, duration)
+	if exp == 0 {
+		return ci
+	}
+	if ci == nil {
+		ci = &waE2E.ContextInfo{}
+	}
+	ci.Expiration = proto.Uint32(exp)
+	if ci.DisappearingMode == nil {
+		ci.DisappearingMode = &waE2E.DisappearingMode{
+			Initiator: waE2E.DisappearingMode_CHANGED_IN_CHAT.Enum(),
+			Trigger:   waE2E.DisappearingMode_CHAT_SETTING.Enum(),
+		}
+	}
+	return ci
+}
+
+func (service serviceSend) resolveEphemeralExpiration(ctx context.Context, chatJID string, duration *int) uint32 {
+	if duration != nil && *duration > 0 {
+		return uint32(*duration)
+	}
+	return service.getDefaultEphemeralExpiration(ctx, chatJID)
+}
+
+func (service serviceSend) getDefaultEphemeralExpiration(ctx context.Context, jid string) (expiration uint32) {
 	if jid == "" {
-		return expiration
+		return 0
+	}
+	chatJID := jid
+	if !strings.Contains(jid, "@") {
+		chatJID = jid + "@s.whatsapp.net"
 	}
 
-	chat, err := service.chatStorageRepo.GetChat(jid)
-	if err != nil {
-		return expiration
+	// Must be device-scoped: the same JID can exist on multiple devices with
+	// different ephemeral_expiration values.
+	deviceID := deviceIDFromContext(ctx)
+	var chat *domainChatStorage.Chat
+	var err error
+	if deviceID != "" {
+		chat, err = service.chatStorageRepo.GetChatByDevice(deviceID, chatJID)
 	}
-
-	if chat != nil && chat.EphemeralExpiration != 0 {
-		expiration = chat.EphemeralExpiration
+	if err != nil || chat == nil {
+		chat, err = service.chatStorageRepo.GetChat(chatJID)
 	}
-
-	return expiration
+	if err != nil || chat == nil {
+		return 0
+	}
+	return chat.EphemeralExpiration
 }
