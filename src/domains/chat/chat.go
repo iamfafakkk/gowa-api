@@ -48,6 +48,10 @@ type PinChatResponse struct {
 type ChatInfo struct {
 	JID                 string `json:"jid"`
 	Name                string `json:"name"`
+	// ContactName is the phone-book FullName when the number is saved on the device.
+	ContactName string `json:"contact_name,omitempty"`
+	// BizName is BusinessName, falling back to PushName when BusinessName is empty.
+	BizName             string `json:"biz_name,omitempty"`
 	LastMessage         string `json:"last_message,omitempty"`
 	LastMessageTime     string `json:"last_message_time"`
 	EphemeralExpiration uint32 `json:"ephemeral_expiration"`

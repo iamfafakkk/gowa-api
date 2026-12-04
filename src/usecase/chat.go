@@ -181,9 +181,12 @@ func (service serviceChat) ListChats(ctx context.Context, request domainChat.Lis
 	// Convert entities to domain objects
 	chatInfos := make([]domainChat.ChatInfo, 0, len(chats))
 	for _, chat := range chats {
+		contactName, bizName := contactNameParts(ctx, chat.JID)
 		chatInfo := domainChat.ChatInfo{
 			JID:                 chat.JID,
 			Name:                resolveChatName(ctx, service.chatStorageRepo, chat),
+			ContactName:         contactName,
+			BizName:             bizName,
 			LastMessage:         lastMessagePreview(service.chatStorageRepo, deviceID, chat.JID),
 			LastMessageTime:     chat.LastMessageTime.Format(time.RFC3339),
 			EphemeralExpiration: chat.EphemeralExpiration,
@@ -242,9 +245,12 @@ func (service serviceChat) GetChatMessages(ctx context.Context, request domainCh
 			Offset: request.Offset,
 			Total:  0,
 		}
+		contactName, bizName := contactNameParts(ctx, request.ChatJID)
 		response.ChatInfo = domainChat.ChatInfo{
-			JID:  request.ChatJID,
-			Name: chatDisplayName(request.ChatJID, ""),
+			JID:         request.ChatJID,
+			Name:        chatDisplayName(request.ChatJID, ""),
+			ContactName: contactName,
+			BizName:     bizName,
 		}
 		return response, nil
 	}
@@ -342,9 +348,12 @@ func (service serviceChat) GetChatMessages(ctx context.Context, request domainCh
 	}
 
 	// Create chat info for response
+	contactName, bizName := contactNameParts(ctx, chat.JID)
 	chatInfo := domainChat.ChatInfo{
 		JID:                 chat.JID,
 		Name:                resolveChatName(ctx, service.chatStorageRepo, chat),
+		ContactName:         contactName,
+		BizName:             bizName,
 		LastMessageTime:     chat.LastMessageTime.Format(time.RFC3339),
 		EphemeralExpiration: chat.EphemeralExpiration,
 		CreatedAt:           chat.CreatedAt.Format(time.RFC3339),
@@ -459,6 +468,39 @@ func savedPhoneName(ctx context.Context, client *whatsmeow.Client, jid types.JID
 		return name
 	}
 	return strings.TrimSpace(contact.FirstName)
+}
+
+// contactNameParts returns phone-book FullName and BusinessName (PushName fallback)
+// for 1:1 chats so callers can prefer saved contacts over biz/push names.
+func contactNameParts(ctx context.Context, chatJID string) (contactName, bizName string) {
+	if chatJID == "" || utils.IsGroupJID(chatJID) || strings.HasSuffix(chatJID, "@broadcast") || strings.HasSuffix(chatJID, "@newsletter") {
+		return "", ""
+	}
+	client := whatsapp.ClientFromContext(ctx)
+	jid, ok := senderLookupJID(chatJID)
+	if !ok || client == nil || client.Store == nil || client.Store.Contacts == nil {
+		return "", ""
+	}
+	contact, err := client.Store.Contacts.GetContact(ctx, jid)
+	if err != nil || !contact.Found {
+		if lid := utils.ResolvePhoneToLID(ctx, jid, client); !lid.IsEmpty() {
+			contact, err = client.Store.Contacts.GetContact(ctx, lid)
+			if err != nil || !contact.Found {
+				return "", ""
+			}
+		} else {
+			return "", ""
+		}
+	}
+	contactName = strings.TrimSpace(contact.FullName)
+	if contactName == "" {
+		contactName = strings.TrimSpace(contact.FirstName)
+	}
+	bizName = strings.TrimSpace(contact.BusinessName)
+	if bizName == "" {
+		bizName = strings.TrimSpace(contact.PushName)
+	}
+	return contactName, bizName
 }
 
 func deviceIDFromContext(ctx context.Context) string {
