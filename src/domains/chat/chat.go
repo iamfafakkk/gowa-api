@@ -54,6 +54,8 @@ type ChatInfo struct {
 	BizName             string `json:"biz_name,omitempty"`
 	LastMessage         string `json:"last_message,omitempty"`
 	LastMessageTime     string `json:"last_message_time"`
+	// IsFromMe is true when the last stored message in this chat was sent by us.
+	IsFromMe            bool   `json:"is_from_me"`
 	EphemeralExpiration uint32 `json:"ephemeral_expiration"`
 	CreatedAt           string `json:"created_at"`
 	UpdatedAt           string `json:"updated_at"`

@@ -82,9 +82,9 @@ func groupSubject(ctx context.Context, groupJID string) string {
 	return strings.TrimSpace(info.Name)
 }
 
-func lastMessagePreview(repo domainChatStorage.IChatStorageRepository, deviceID, chatJID string) string {
+func lastMessageSummary(repo domainChatStorage.IChatStorageRepository, deviceID, chatJID string) (preview string, isFromMe bool) {
 	if deviceID == "" || chatJID == "" {
-		return ""
+		return "", false
 	}
 	messages, err := repo.GetMessages(&domainChatStorage.MessageFilter{
 		DeviceID: deviceID,
@@ -92,9 +92,9 @@ func lastMessagePreview(repo domainChatStorage.IChatStorageRepository, deviceID,
 		Limit:    1,
 	})
 	if err != nil || len(messages) == 0 || messages[0] == nil {
-		return ""
+		return "", false
 	}
-	return previewText(messages[0])
+	return previewText(messages[0]), messages[0].IsFromMe
 }
 
 func previewText(message *domainChatStorage.Message) string {
@@ -182,13 +182,15 @@ func (service serviceChat) ListChats(ctx context.Context, request domainChat.Lis
 	chatInfos := make([]domainChat.ChatInfo, 0, len(chats))
 	for _, chat := range chats {
 		contactName, bizName := contactNameParts(ctx, chat.JID)
+		lastMessage, lastFromMe := lastMessageSummary(service.chatStorageRepo, deviceID, chat.JID)
 		chatInfo := domainChat.ChatInfo{
 			JID:                 chat.JID,
 			Name:                resolveChatName(ctx, service.chatStorageRepo, chat),
 			ContactName:         contactName,
 			BizName:             bizName,
-			LastMessage:         lastMessagePreview(service.chatStorageRepo, deviceID, chat.JID),
+			LastMessage:         lastMessage,
 			LastMessageTime:     chat.LastMessageTime.Format(time.RFC3339),
+			IsFromMe:            lastFromMe,
 			EphemeralExpiration: chat.EphemeralExpiration,
 			CreatedAt:           chat.CreatedAt.Format(time.RFC3339),
 			UpdatedAt:           chat.UpdatedAt.Format(time.RFC3339),
